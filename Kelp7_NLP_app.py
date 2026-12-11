@@ -1,15 +1,5 @@
 """
 Aplikasi Streamlit UAS NLP Kelp7
-Jalankan dari folder project:
-    streamlit run streamlit/Kelp7_NLP_app.py
-
-Struktur folder yang diharapkan:
-project_uas/
-├── models/
-│   ├── Kelp7_best_multilabel_model.joblib
-│   └── Kelp7_best_NER_model.joblib
-└── streamlit/
-    └── Kelp7_NLP_app.py
 """
 
 from pathlib import Path
@@ -32,10 +22,24 @@ st.set_page_config(
 
 APP_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = APP_DIR.parent
-MODEL_DIR = PROJECT_DIR / "models"
+MODEL_DIR = APP_DIR
 
-MULTILABEL_PATH = MODEL_DIR / "Kelp7_best_multilabel_model.joblib"
-NER_PATH = MODEL_DIR / "Kelp7_best_NER_model.joblib"
+
+def resolve_model_path(filename: str) -> Path:
+    """Cari file model di folder sejajar skrip dulu, lalu fallback ke ../models/."""
+    candidates = [
+        MODEL_DIR / filename,
+        APP_DIR / filename,
+        PROJECT_DIR / "models" / filename,
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return candidates[0]
+
+
+MULTILABEL_PATH = resolve_model_path("Kelp7_best_multilabel_model.joblib")
+NER_PATH = resolve_model_path("Kelp7_best_NER_model.joblib")
 
 
 # ------------------------ Kompatibilitas Model ------------------------
@@ -82,16 +86,19 @@ def _patch_estimator_compatibility(estimator, visited=None):
 @st.cache_resource
 def load_models():
     """Memuat model sekali selama sesi aplikasi."""
-    if not MULTILABEL_PATH.exists():
-        raise FileNotFoundError(f"Model Multilabel tidak ditemukan: {MULTILABEL_PATH}")
-    if not NER_PATH.exists():
-        raise FileNotFoundError(f"Model NER tidak ditemukan: {NER_PATH}")
+    multilabel_path = resolve_model_path("Kelp7_best_multilabel_model.joblib")
+    ner_path = resolve_model_path("Kelp7_best_NER_model.joblib")
+
+    if not multilabel_path.exists():
+        raise FileNotFoundError(f"Model Multilabel tidak ditemukan: {multilabel_path}")
+    if not ner_path.exists():
+        raise FileNotFoundError(f"Model NER tidak ditemukan: {ner_path}")
 
     # Joblib/pickle hanya boleh memuat file model yang berasal dari sumber tepercaya.
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        multilabel_bundle = joblib.load(MULTILABEL_PATH)
-        ner_bundle = joblib.load(NER_PATH)
+        multilabel_bundle = joblib.load(multilabel_path)
+        ner_bundle = joblib.load(ner_path)
 
     if isinstance(multilabel_bundle, dict) and "pipeline" in multilabel_bundle:
         _patch_estimator_compatibility(multilabel_bundle["pipeline"])
@@ -415,8 +422,9 @@ def main():
         st.error("Model belum berhasil dimuat.")
         st.code(str(error))
         st.info(
-            "Pastikan kedua file model berada di folder `models/`, "
-            "sejajar dengan folder `streamlit/`."
+            "Pastikan file model `Kelp7_best_multilabel_model.joblib` dan "
+            "`Kelp7_best_NER_model.joblib` tersedia di folder repository "
+            "atau di folder `models/`."
         )
         st.stop()
 
